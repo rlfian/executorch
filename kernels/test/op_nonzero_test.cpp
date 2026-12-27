@@ -47,6 +47,35 @@ TEST_F(OpNonzeroTest, AllDtypesSupported) {
 #undef TEST_ENTRY
 }
 
+TEST_F(OpNonzeroTest, ChannelsLastInput) {
+  TensorFactory<ScalarType::Int> tf_input;
+  TensorFactory<ScalarType::Long> tf_long;
+  // [[[[0, 1]], [[1, 0]], [[0, 0]]]]
+  Tensor a = tf_input.make_channels_last({1, 3, 1, 2}, {0, 1, 0, 1, 0, 0});
+  Tensor out = tf_long.zeros({2, 4});
+  op_nonzero_out(a, out);
+  EXPECT_TENSOR_EQ(out, tf_long.make({2, 4}, {0, 0, 0, 1, 0, 1, 0, 0}));
+}
+
+// Some older programs declare out in columns. There, portable kernels write
+// rows and read the input in memory order, but ATen follows both strides.
+TEST_F(OpNonzeroTest, OutDeclaredInColumns) {
+  TensorFactory<ScalarType::Long> tf;
+  Tensor a = tf.make({2, 3}, {0, 1, 1, 0, 1, 0}, /*strides=*/{1, 2});
+  Tensor out = tf.make(
+      {4, 2},
+      {0, 0, 0, 0, 0, 0, 0, 0},
+      /*strides=*/{1, 4},
+      torch::executor::TensorShapeDynamism::DYNAMIC_BOUND);
+  op_nonzero_out(a, out);
+#ifdef USE_ATEN_LIB
+  Tensor expected = tf.make({3, 2}, {0, 0, 1, 1, 2, 0}, /*strides=*/{1, 3});
+#else
+  Tensor expected = tf.make({3, 2}, {0, 1, 0, 2, 1, 1}, /*strides=*/{1, 3});
+#endif
+  EXPECT_TENSOR_EQ(out, expected);
+}
+
 #if !defined(USE_ATEN_LIB)
 TEST_F(OpNonzeroTest, StaticShapeInconsistentSize) {
   TensorFactory<ScalarType::Float> tf_input;
@@ -62,6 +91,7 @@ TEST_F(OpNonzeroTest, StaticShapeInconsistentSize) {
 
   ET_EXPECT_KERNEL_FAILURE(context_, op_nonzero_out(a, out));
 }
+#endif
 
 TEST_F(OpNonzeroTest, DynamicShape) {
   TensorFactory<ScalarType::Float> tf_input;
@@ -81,6 +111,7 @@ TEST_F(OpNonzeroTest, DynamicShape) {
   // clang-format on
 }
 
+#if !defined(USE_ATEN_LIB)
 TEST_F(OpNonzeroTest, DynamicShapeInsufficientBuffer) {
   TensorFactory<ScalarType::Float> tf_input;
   TensorFactory<ScalarType::Long> tf_long;

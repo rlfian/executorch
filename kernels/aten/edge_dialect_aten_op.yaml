@@ -16,3 +16,9 @@
   kernels:
     - arg_meta: null
       kernel_name: torch::executor::_clone_dim_order_out
+
+# This kernel replaces ATen's, which can store columns where the program declares rows.
+- func: nonzero.out(Tensor self, *, Tensor(a!) out) -> Tensor(a!)
+  kernels:
+    - arg_meta: null
+      kernel_name: torch::executor::nonzero_out

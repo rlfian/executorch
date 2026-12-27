@@ -822,7 +822,8 @@ def parse_yaml_files(
     Returns:
         A tuple with two elements:
         [0]: The parsed results of concatenating the contents of
-             `native_yaml_path` and `custom_ops_yaml_path`.
+             `native_yaml_path` and `custom_ops_yaml_path`. In ATen mode, a
+             custom op replaces the ATen op of the same name.
         [1]: The parsed results of the contents of `custom_ops_yaml_path`, if
              present. If not present, None.
     """
@@ -857,6 +858,10 @@ def parse_yaml_files(
             custom_ops_indices = ETKernelIndex.from_backend_indices(custom_ops_indices)
 
         combined_functions = translated_functions + custom_ops_functions
+        if use_aten_lib:
+            combined_functions = list(
+                {(f.namespace, f.func.name): f for f in combined_functions}.values()
+            )
         combined_kernel_index = ETKernelIndex.merge_indices(
             translated_indices, custom_ops_indices
         )

@@ -165,6 +165,8 @@ print(_return.allowed_types)
 
 These constraints are helpful for someone who wants to write a custom kernel for this operator. Also inside EXIR, we offer a validator to check if the graph is still complying with these dtype constraints, after custom transformations.
 
+The Edge operator `nonzero` stores its result row by row in memory, but the ATen operator stores it column by column. So a kernel or a backend that implements the Edge operator must write rows. Some older programs declare columns, and portable kernels write rows there too. A backend that traces the graph again sees the ATen operator, followed by a copy to rows.
+
 ### Op Set (WIP)
 
 Check out

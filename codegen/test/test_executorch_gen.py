@@ -232,6 +232,37 @@ class TestParseNativeYaml(unittest.TestCase):
 
         self.assertTrue(len(expected_kernel_entry) == 0)
 
+    def test_custom_op_replaces_aten_op(self) -> None:
+        custom_ops_yaml_path = os.path.join(self.temp_dir, "custom_ops.yaml")
+        with open(custom_ops_yaml_path, "w") as f:
+            f.write(
+                """
+- func: add.out(Tensor self, Tensor other, *, Scalar alpha=1, Tensor(a!) out) -> Tensor(a!)
+  kernels:
+    - arg_meta: null
+      kernel_name: torch::executor::custom_add_out
+"""
+            )
+        for use_aten_lib, names in (
+            (True, ["add.out", "add.Tensor", "mul.out", "mul.Tensor"]),
+            (False, ["add.out", "mul.out", "add.out"]),
+        ):
+            parsed_yaml, custom_ops_parsed_yaml = parse_yaml_files(
+                aten_yaml_path=self.aten_yaml_path,
+                tags_yaml_path=self.tags_yaml_path,
+                native_yaml_path=self.ops_yaml_path,
+                custom_ops_yaml_path=custom_ops_yaml_path,
+                selector=SelectiveBuilder.get_nop_selector(),
+                use_aten_lib=use_aten_lib,
+            )
+            assert custom_ops_parsed_yaml is not None
+            [custom_op] = custom_ops_parsed_yaml.native_functions
+            functions = parsed_yaml.native_functions
+            self.assertEqual([str(f.func.name) for f in functions], names)
+            self.assertIn(custom_op, functions)
+            [kernel] = parsed_yaml.kernel_index.get_kernels(custom_op).values()
+            self.assertEqual(kernel.kernel, "custom_add_out")
+
     def _generate_add_registration(
         self, tags_path: str | None = None, aten_yaml_path: str | None = None
     ) -> str:

@@ -96,6 +96,7 @@ from executorch.exir.verification.verifier import (
 from torch._export.passes import ReplaceViewOpsWithViewCopyOpsPass
 from torch._export.utils import _detect_fake_mode_from_gm
 from torch._export.verifier import Verifier
+from torch._prims_common import is_contiguous_or_false
 from torch.export import ExportedProgram
 from torch.export._remove_auto_functionalized_pass import (
     unsafe_remove_auto_functionalized_pass,
@@ -103,6 +104,7 @@ from torch.export._remove_auto_functionalized_pass import (
 from torch.export.exported_program import InputKind, InputSpec, TensorArgument
 from torch.fx import _pytree as fx_pytree
 from torch.fx._compatibility import compatibility
+from torch.fx.experimental.symbolic_shapes import guard_or_true
 from torch.fx.passes.infra.pass_manager import PassManager as GraphModulePassManager
 
 from torch.utils import _pytree as pytree
@@ -896,6 +898,28 @@ def _generate_edge_program(
         program = convert_constant_dim_order_pass.convert_constant_dim_order_pass(
             program
         )
+
+    # PyTorch stores a result of nonzero in columns, the Edge program in rows.
+    from_nonzero = {
+        n for n in program.graph.nodes if n.target == torch.ops.aten.nonzero.default
+    }
+    for node in program.graph.nodes:
+        if from_nonzero.isdisjoint(node.all_input_nodes):
+            continue
+        if isinstance(node.meta.get("val"), torch.SymInt):
+            continue
+        from_nonzero.add(node)
+        if node.target in (
+            torch.ops.aten.as_strided.default,
+            torch.ops.aten.as_strided_copy.default,
+        ):
+            x = node.args[0].meta["val"]
+            if not is_contiguous_or_false(x) or guard_or_true(x.storage_offset() != 0):
+                raise RuntimeError(
+                    "as_strided reads the memory of its input, but the Edge program may "
+                    "store this input in another way than PyTorch. Use indexing instead.\n"
+                    f"{node.meta.get('stack_trace', '')}"
+                )
 
     pre_op_replace_passes, post_op_replace_passes = _get_aten_to_edge_passes(config)
 

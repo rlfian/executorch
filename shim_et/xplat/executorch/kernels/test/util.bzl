@@ -25,7 +25,7 @@ def op_test(name, deps = [], kernel_name = "portable", use_kernel_prefix = False
             "//executorch/kernels/test:supported_features_aten",
         ]
           
-        if "dim_order" in op_root:
+        if "dim_order" in op_root or op_root == "op_nonzero":
             generated_lib_and_op_deps.append("//executorch/kernels/aten/cpu:" + op_root + "_aten")
 
     else:

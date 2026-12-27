@@ -492,6 +492,18 @@ class TestProgramManagers(unittest.TestCase):
                 export(Cond(), (torch.tensor(True), torch.ones(1), torch.tensor(1.25)))
             )
 
+    def test_as_strided_of_nonzero_rejected(self):
+        def lower(f):
+            return to_edge(export(WrapperModule(f), (torch.ones(2, 3),), strict=True))
+
+        lower(lambda x: x.t().as_strided((torch.nonzero(x).shape[0],), (1,)))
+        for f in (
+            lambda x: torch.nonzero(x).as_strided((3,), (1,)),
+            lambda x: torch.as_strided_copy(torch.nonzero(x)[:, 1], (3,), (1,)),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "memory(?s:.*)<lambda>"):
+                lower(f)
+
     def test_data_dependent(self):
         with torch.library._scoped_library("mylib", "FRAGMENT") as lib:
             torch.library.define(

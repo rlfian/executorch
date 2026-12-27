@@ -81,6 +81,15 @@ void et_view(KernelRuntimeContext& context, Span<EValue*> stack) {
   ET_KERNEL_CHECK(
       context, tensors_have_same_dtype(self, out), InvalidArgument, );
 
+#ifdef USE_ATEN_LIB
+  // ATen's nonzero can store columns where out declares rows. Older programs
+  // can also view a channels last tensor.
+  ET_KERNEL_CHECK(
+      context,
+      self.is_contiguous(self.suggest_memory_format()),
+      InvalidArgument, );
+#endif
+
   // Compute output size
   SizesType expected_output_size[kTensorDimensionLimit];
   ET_KERNEL_CHECK(

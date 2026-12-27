@@ -97,6 +97,10 @@ class TestEdgeOps(unittest.TestCase):
         self.assertTrue(torch.allclose(c, self.edge_add(a, b)))
         self.assertTrue(torch.allclose(self.edge_add(a, b), self.aten_add(a, b)))
 
+    def test_nonzero_result_is_row_major(self) -> None:
+        result = ops.edge.aten.nonzero.default(torch.ones(3))
+        self.assertEqual(result.stride(), (1, 1))
+
     def test_schema_name_same_as_aten_op(self) -> None:
         self.assertEqual(self.aten_add._schema.name, self.edge_add._schema.name)
 

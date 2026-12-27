@@ -24,6 +24,9 @@ _EDGE_DIALECT_OPS = (
             "//executorch/kernels/aten/cpu/util:copy_ops_util",
         ],
     ),
+    op_target(
+        name = "op_nonzero",
+    ),
 )
 
 def define_common_targets():

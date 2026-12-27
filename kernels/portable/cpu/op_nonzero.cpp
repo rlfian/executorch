@@ -67,10 +67,23 @@ void nonzero(KernelRuntimeContext& ctx, const Tensor& input, Tensor& output) {
 
   int64_t* out_data = output.mutable_data_ptr<int64_t>();
   size_t out_idx = 0;
+  // Some older programs declare out in columns. There, an input in columns can
+  // be another result of nonzero, which holds rows, so keep the memory order.
+  const bool read_by_strides =
+      !executorch::runtime::tensor_data_is_in_default_dim_order(input) &&
+      is_contiguous_dim_order(
+          output.dim_order().data(), output.dim_order().size());
 
   // Loop again and this time write the proper indices into out
   for (const auto i : c10::irange(lim)) {
-    if (in_data[i] != 0) {
+    size_t offset = i;
+    if (read_by_strides) {
+      offset = 0;
+      for (const auto j : c10::irange(input.dim())) {
+        offset += index[j] * input.strides()[j];
+      }
+    }
+    if (in_data[offset] != 0) {
       for (const auto j : c10::irange(input.dim())) {
         out_data[out_idx++] = index[j];
       }
@@ -83,7 +96,8 @@ void nonzero(KernelRuntimeContext& ctx, const Tensor& input, Tensor& output) {
 
 /**
  * Determines the non zero indices of input.
- * Out is a 2-D tensor where every row is a non zero index of the input.
+ * Out is a 2-D tensor where every row is a non zero index of the input. The
+ * indices are written row by row, whatever dim order out declares.
  */
 Tensor& nonzero_out(KernelRuntimeContext& ctx, const Tensor& in, Tensor& out) {
   (void)ctx;

@@ -408,6 +408,28 @@ class TestMemoryFormatOpsPass(unittest.TestCase):
         with self.assertRaises(SpecViolationError):
             to_edge(export(model, (x,)).run_decompositions())
 
+    def test_nonzero_result_is_written_row_by_row(self) -> None:
+        class Model(torch.nn.Module):
+            def forward(self, x):
+                indices = torch.nonzero(x)
+                images = torch.arange(24 * indices.shape[0]).reshape(-1, 4, 2, 3)
+                images = images.to(memory_format=torch.channels_last)
+                return (
+                    indices,
+                    indices / 3,
+                    indices.reshape(-1, 1, 2) * 2,
+                    x[indices[:, 0], indices[:, 1]],
+                    torch.nn.functional.pixel_shuffle(images, 2),
+                )
+
+        x = torch.tensor([[0, 1, 2], [3, 0, 0]])
+        edge = to_edge(export(Model(), (torch.ones_like(x),), strict=True))
+        module = _load_for_executorch_from_buffer(edge.to_executorch().buffer)
+        for value in (x, torch.zeros_like(x)):
+            outputs = module.run_method("forward", (value,))
+            for output, expected in zip(outputs, Model()(value), strict=True):
+                torch.testing.assert_close(output, expected)
+
     def test_op_clone_replacement_contiguous(self) -> None:
         model = SimpleCloneContiguousModule()
         MemoryFormatOpsPassTestUtils.memory_format_test_runner(

@@ -115,6 +115,32 @@ TEST_F(ExecutorTest, RegistryLookupAndCall) {
   ASSERT_EQ(c_ptr[3], 12);
 }
 
+#ifdef USE_ATEN_LIB
+TEST_F(ExecutorTest, ViewOfTensorInColumnsFails) {
+  Result<OpFunction> func =
+      get_op_function_from_registry("executorch_prim::et_view.default");
+  ASSERT_EQ(func.error(), Error::Ok);
+
+  TensorFactory<ScalarType::Int> tf;
+  EValue size(static_cast<int64_t>(4));
+  EValue* sizes[1] = {&size};
+  int64_t unwrapped_sizes[1];
+  executorch::runtime::BoxedEvalueList<int64_t> size_list(
+      sizes, unwrapped_sizes, 1);
+  auto view = [&](at::Tensor self) {
+    EValue values[3] = {self, EValue(&size_list), tf.zeros({4})};
+    EValue* stack[3] = {&values[0], &values[1], &values[2]};
+    KernelRuntimeContext context{};
+    (*func)(context, Span<EValue*>(stack));
+    return context.failure_state();
+  };
+  EXPECT_EQ(
+      view(tf.make({1, 2, 2}, {1, 2, 3, 4}, /*strides=*/{4, 1, 2})),
+      Error::InvalidArgument);
+  EXPECT_EQ(view(tf.make_channels_last({1, 2, 1, 2}, {1, 2, 3, 4})), Error::Ok);
+}
+#endif
+
 TEST_F(ExecutorTest, IntArrayRefSingleElement) {
   // Create an IntArrayRef with a single element. `ref` will contain a pointer
   // to `one`, which must outlive the array ref.
